@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NSTU Anon — 100% Anonymous Connect</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans">
+
+  <!-- 1. Roll Login Screen -->
+  <div id="login-screen" class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+    <h1 class="text-2xl font-bold text-indigo-400 text-center">NSTU Anon</h1>
+    <p class="text-xs text-slate-400 text-center mt-1 mb-6">100% Anonymous • শুধু NSTU স্টুডেন্টদের জন্য</p>
+
+    <label class="block text-sm text-slate-300 mb-2">তোমার NSTU রোল নম্বর দাও</label>
+    <input id="roll-input" type="text" placeholder="যেমন: MUH2301015M বা ASH2201..."
+           class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-indigo-500 outline-none uppercase" />
+    <p class="text-[11px] text-slate-500 mt-2">রোল সেভ বা শেয়ার করা হয় না। শুধু ভেরিফিকেশনের জন্য চেক হয়।</p>
+
+    <button id="login-btn" class="w-full mt-5 bg-indigo-600 hover:bg-indigo-500 py-3 rounded-xl font-semibold transition">
+      Anonymous আইডি দিয়ে প্রবেশ করো
+    </button>
+    <p id="login-error" class="text-xs text-rose-400 mt-3 hidden text-center"></p>
+  </div>
+
+  <!-- 2. Lobby Screen -->
+  <div id="lobby-screen" class="hidden w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center shadow-2xl">
+    <span class="inline-block px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-mono mb-3">
+      তোমার পরিচয়: <strong id="my-anon-id"></strong>
+    </span>
+    <h2 class="text-xl font-bold">নতুন কারো সাথে কথা বলো</h2>
+    <p class="text-sm text-slate-400 mt-1 mb-6">চ্যাটে দুজনেই Match/Add করলে অডিও ও ভিডিও কল আনলক হবে।</p>
+
+    <button id="find-btn" class="w-full bg-indigo-600 hover:bg-indigo-500 py-3.5 rounded-xl font-semibold transition">
+      Find Stranger (ম্যাচ খোঁজো)
+    </button>
+    <button id="cancel-search-btn" class="hidden w-full mt-3 bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl text-sm">
+      Cancel Search
+    </button>
+    <div id="searching-status" class="hidden mt-4 text-sm text-amber-400 animate-pulse">
+      অন্য একজন অনলাইন স্টুডেন্টের জন্য অপেক্ষা করা হচ্ছে...
+    </div>
+    <p id="db-error" class="text-xs text-rose-400 mt-3 hidden"></p>
+  </div>
+
+  <!-- 3. Chat & Call Screen -->
+  <div id="chat-screen" class="hidden w-full max-w-lg h-[85vh] bg-slate-900 border border-slate-800 rounded-2xl flex flex-col shadow-2xl overflow-hidden">
+    <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
+      <div>
+        <div class="font-bold text-indigo-300" id="partner-label">Anonymous Stranger</div>
+        <div class="text-xs text-emerald-400" id="match-status">চ্যাট চলছে (অ্যানোনিমাস)</div>
+      </div>
+      <div class="flex gap-2">
+        <button id="add-match-btn" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-xs font-semibold">
+          Add / Match
+        </button>
+        <button id="leave-btn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs">
+          Leave
+        </button>
+      </div>
+    </div>
+
+    <div id="call-bar" class="hidden px-4 py-2 bg-emerald-950/60 border-b border-emerald-800/50 flex items-center justify-between">
+      <span class="text-xs text-emerald-300 font-medium">ম্যাচ হয়েছে! এখন কল করতে পারবে</span>
+      <div class="flex gap-2">
+        <button id="audio-call-btn" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Audio Call</button>
+        <button id="video-call-btn" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">Video Call</button>
+      </div>
+    </div>
+
+    <div id="video-area" class="hidden relative bg-black h-48 flex items-center justify-center">
+      <video id="remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
+      <video id="local-video" autoplay playsinline muted class="w-24 h-24 object-cover rounded-lg absolute bottom-2 right-2 border border-slate-600"></video>
+      <button id="end-call-btn" class="absolute top-2 right-2 bg-rose-600 px-3 py-1 rounded text-xs font-bold">End Call</button>
+    </div>
+
+    <div id="messages" class="flex-1 p-4 overflow-y-auto space-y-3 text-sm"></div>
+
+    <form id="chat-form" class="p-3 border-t border-slate-800 flex gap-2 bg-slate-950">
+      <input id="msg-input" type="text" placeholder="মেসেজ লেখো..." autocomplete="off"
+             class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 outline-none text-sm" />
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-sm">Send</button>
+    </form>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, push, onValue, onChildAdded, remove, get, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyA263mDbCsy9ECTsR4zDSsfEL1rsOKy9XQ",
+      authDomain: "nstutalking.firebaseapp.com",
+      databaseURL: "https://nstutalking-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "nstutalking",
+      storageBucket: "nstutalking.firebasestorage.app",
+      messagingSenderId: "331618567077",
+      appId: "1:331618567077:web:79e5ca264c8859b8bf9e4c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let myAnonId = null;
+    let currentRoomId = null;
+    let partnerId = null;
+    let peer = null;
+    let localStream = null;
+    let activeCall = null;
+
+    const showDbError = (err) => {
+      const el = document.getElementById('db-error');
+      el.textContent = "Database permission/connection error: " + (err?.message || err);
+      el.classList.remove('hidden');
+    };
+
+    document.getElementById('login-btn').onclick = () => {
+      const roll = document.getElementById('roll-input').value.trim().toUpperCase();
+      const err = document.getElementById('login-error');
+      if (!/^[A-Z]{2,4}\d{6,10}[A-Z]?$/.test(roll)) {
+        err.textContent = "সঠিক NSTU রোল নম্বর দাও (যেমন: MUH2301015M)";
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+
+      myAnonId = "Anon-" + Math.floor(10000 + Math.random() * 90000);
+      document.getElementById('my-anon-id').textContent = myAnonId;
+
+      peer = new Peer(myAnonId);
+      peer.on('call', (incomingCall) => {
+        const accept = confirm("Incoming call! রিসিভ করবে?");
+        if (!accept) return;
+        const isVideo = incomingCall.metadata?.video ?? false;
+        navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo }).then(stream => {
+          localStream = stream;
+          activeCall = incomingCall;
+          showVideoArea(stream, incomingCall);
+          incomingCall.answer(stream);
+        });
+      });
+
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('lobby-screen').classList.remove('hidden');
+    };
+
+    document.getElementById('find-btn').onclick = async () => {
+      document.getElementById('db-error').classList.add('hidden');
+      document.getElementById('find-btn').disabled = true;
+      document.getElementById('searching-status').classList.remove('hidden');
+      document.getElementById('cancel-search-btn').classList.remove('hidden');
+
+      try {
+        const queueRef = ref(db, 'queue');
+        const snap = await get(queueRef);
+        let foundPartner = null;
+
+        if (snap.exists()) {
+          snap.forEach(child => {
+            if (child.key !== myAnonId && !foundPartner) {
+              foundPartner = child.key;
+            }
+          });
+        }
+
+        if (foundPartner) {
+          const roomId = [myAnonId, foundPartner].sort().join('_');
+          await remove(ref(db, 'queue/' + foundPartner));
+          await set(ref(db, 'rooms/' + roomId), {
+            users: { [myAnonId]: true, [foundPartner]: true },
+            createdAt: Date.now()
+          });
+          await set(ref(db, 'userRooms/' + foundPartner), roomId);
+          joinRoom(roomId, foundPartner);
+        } else {
+          const myQueueRef = ref(db, 'queue/' + myAnonId);
+          await set(myQueueRef, true);
+          onDisconnect(myQueueRef).remove();
+
+          const myRoomRef = ref(db, 'userRooms/' + myAnonId);
+          onValue(myRoomRef, (s) => {
+            if (s.exists() && !currentRoomId) {
+              const roomId = s.val();
+              const other = roomId.split('_').find(id => id !== myAnonId);
+              remove(myRoomRef);
+              joinRoom(roomId, other);
+            }
+          });
+        }
+      } catch (err) {
+        showDbError(err);
+        document.getElementById('find-btn').disabled = false;
+        document.getElementById('searching-status').classList.add('hidden');
+        document.getElementById('cancel-search-btn').classList.add('hidden');
+      }
+    };
+
+    document.getElementById('cancel-search-btn').onclick = async () => {
+      if (myAnonId) await remove(ref(db, 'queue/' + myAnonId)).catch(() => {});
+      document.getElementById('find-btn').disabled = false;
+      document.getElementById('searching-status').classList.add('hidden');
+      document.getElementById('cancel-search-btn').classList.add('hidden');
+    };
+
+    function joinRoom(roomId, otherId) {
+      currentRoomId = roomId;
+      partnerId = otherId;
+      document.getElementById('lobby-screen').classList.add('hidden');
+      document.getElementById('chat-screen').classList.remove('hidden');
+      document.getElementById('messages').innerHTML = '';
+
+      onChildAdded(ref(db, `rooms/${roomId}/messages`), (snap) => {
+        const m = snap.val();
+        const div = document.createElement('div');
+        const isMe = m.sender === myAnonId;
+        div.className = `flex ${isMe ? 'justify-end' : 'justify-start'}`;
+        div.innerHTML = `<div class="max-w-[75%] px-3.5 py-2 rounded-2xl ${isMe ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200'}">${m.text}</div>`;
+        const box = document.getElementById('messages');
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      });
+
+      onValue(ref(db, `rooms/${roomId}/matches`), (snap) => {
+        if (snap.exists()) {
+          const data = snap.val();
+          if (data[myAnonId] && data[partnerId]) {
+            document.getElementById('match-status').textContent = "ম্যাচ হয়েছে! (Add Confirmed)";
+            document.getElementById('call-bar').classList.remove('hidden');
+            document.getElementById('add-match-btn').classList.add('hidden');
+          } else if (data[partnerId]) {
+            document.getElementById('match-status').textContent = "Stranger তোমাকে Add করেছে! Match করতে বাটনে চাপো।";
+          }
+        }
+      });
+    }
+
+    document.getElementById('chat-form').onsubmit = (e) => {
+      e.preventDefault();
+      const input = document.getElementById('msg-input');
+      const text = input.value.trim();
+      if (!text || !currentRoomId) return;
+      push(ref(db, `rooms/${currentRoomId}/messages`), { sender: myAnonId, text });
+      input.value = '';
+    };
+
+    document.getElementById('add-match-btn').onclick = () => {
+      if (!currentRoomId) return;
+      set(ref(db, `rooms/${currentRoomId}/matches/${myAnonId}`), true);
+      document.getElementById('add-match-btn').textContent = "Waiting...";
+      document.getElementById('add-match-btn').disabled = true;
+    };
+
+    function startCall(isVideo) {
+      navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo }).then(stream => {
+        localStream = stream;
+        const call = peer.call(partnerId, stream, { metadata: { video: isVideo } });
+        activeCall = call;
+        showVideoArea(stream, call);
+      }).catch(() => alert("মাইক্রোফোন বা ক্যামেরা পারমিশন দাও।"));
+    }
+
+    function showVideoArea(stream, call) {
+      document.getElementById('video-area').classList.remove('hidden');
+      document.getElementById('local-video').srcObject = stream;
+      call.on('stream', (remoteStream) => {
+        document.getElementById('remote-video').srcObject = remoteStream;
+      });
+      call.on('close', endCall);
+    }
+
+    function endCall() {
+      if (activeCall) activeCall.close();
+      if (localStream) localStream.getTracks().forEach(t => t.stop());
+      document.getElementById('video-area').classList.add('hidden');
+    }
+
+    document.getElementById('audio-call-btn').onclick = () => startCall(false);
+    document.getElementById('video-call-btn').onclick = () => startCall(true);
+    document.getElementById('end-call-btn').onclick = endCall;
+    document.getElementById('leave-btn').onclick = async () => {
+      endCall();
+      if (myAnonId) await remove(ref(db, 'queue/' + myAnonId)).catch(() => {});
+      location.reload();
+    };
+  </script>
+</body>
+</html>
